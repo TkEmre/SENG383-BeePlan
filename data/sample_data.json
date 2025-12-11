@@ -1,0 +1,21 @@
+{
+  "instructors": [
+    {"id": 1, "name": "Dr. Ali"},
+    {"id": 2, "name": "Dr. Ayse"},
+    {"id": 3, "name": "Dr. Can"}
+  ],
+  "rooms": [
+    {"id": "B-201", "capacity": 60, "is_lab": false},
+    {"id": "Lab-1", "capacity": 30, "is_lab": true},
+    {"id": "Lab-2", "capacity": 35, "is_lab": true}
+  ],
+  "courses": [
+    {"code": "SE301", "name": "Software Engineering", "instructor_id": 1, "duration": 3, "is_lab": false, "students_count": 45, "year": 3},
+    {"code": "SE301L", "name": "Software Engineering Lab", "instructor_id": 1, "duration": 2, "is_lab": true, "students_count": 30, "year": 3, "related_theory_course": "SE301"},
+    {"code": "CS101", "name": "Intro to CS", "instructor_id": 2, "duration": 3, "is_lab": false, "students_count": 50, "year": 1},
+    {"code": "CS101L", "name": "Intro to CS Lab", "instructor_id": 2, "duration": 2, "is_lab": true, "students_count": 28, "year": 1, "related_theory_course": "CS101"},
+    {"code": "CENG-E1", "name": "CENG Elective", "instructor_id": 3, "duration": 2, "is_lab": false, "students_count": 25, "year": 3, "is_elective": true, "department": "CENG"},
+    {"code": "SENG-E1", "name": "SENG Elective", "instructor_id": 3, "duration": 2, "is_lab": false, "students_count": 20, "year": 3, "is_elective": true, "department": "SENG"}
+  ]
+}
+
