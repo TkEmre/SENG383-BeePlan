@@ -8,7 +8,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from .models import Course, Instructor, Room, ScheduleSlot
+try:
+    from .models import Course, Instructor, Room, ScheduleSlot
+except ImportError:
+    # Direct execution fallback
+    from models import Course, Instructor, Room, ScheduleSlot
 
 
 @dataclass
@@ -50,7 +54,7 @@ class Scheduler:
             return True
 
         course = courses[idx]
-        candidates = self._build_candidates(course)
+        candidates = self._build_candidates(course, current)
         for day, start_hour, room in candidates:
             slots_for_course = [ScheduleSlot(day, h, course, room) for h in range(start_hour, start_hour + course.duration)]
             if self._all_slots_valid(slots_for_course, current, result):
@@ -66,17 +70,34 @@ class Scheduler:
         result.violations.append(f"Could not place course {course.code}")
         return False
 
-    def _build_candidates(self, course: Course) -> List[Tuple[str, int, Room]]:
-        # Prefer earlier days/hours; labs prefer consecutive blocks in labs.
+    def _build_candidates(self, course: Course, current: List[ScheduleSlot]) -> List[Tuple[str, int, Room]]:
+        # HATA 9: Logic hatası - Room filtresi yanlış: "or not course.is_lab" her zaman True döner
+        # Bu yüzden lab dersleri için de normal odalar seçilebilir
         candidate_rooms = [r for r in self.rooms if r.is_lab == course.is_lab or not course.is_lab]
         candidates: List[Tuple[str, int, Room]] = []
+        
+        # Count current load per day and hour
+        day_load = {day: 0 for day in self.days}
+        hour_load = {hour: 0 for hour in self.hours}
+        for slot in current:
+            # HATA 10: None check eksik - slot None olabilir
+            day_load[slot.day] += 1
+            hour_load[slot.hour] += 1
+        
         for day in self.days:
             for hour in self.hours:
+                # HATA 11: Boundary check eksik - course.duration 0 veya negatif olabilir
                 if hour + course.duration > 18:
                     continue
                 for room in candidate_rooms:
-                    candidates.append((day, hour, room))
-        return candidates
+                    # Calculate load score (lower is better - less occupied)
+                    load_score = day_load[day] + sum(hour_load.get(h, 0) for h in range(hour, hour + course.duration))
+                    candidates.append((day, hour, room, load_score))
+        
+        # Sort by load score (prefer less loaded times), then by day/hour for consistency
+        candidates.sort(key=lambda x: (x[3], self.days.index(x[0]), x[1]))
+        # Remove load_score from tuples
+        return [(day, hour, room) for day, hour, room, _ in candidates]
 
     def _all_slots_valid(
         self,
@@ -100,6 +121,7 @@ class Scheduler:
         return True
 
     def _check_constraints(self, slot: ScheduleSlot, existing: List[ScheduleSlot]) -> Tuple[bool, str]:
+        # HATA 5: None check eksik - slot, slot.course, slot.room None olabilir
         course = slot.course
         day = slot.day
         hour = slot.hour
@@ -110,6 +132,7 @@ class Scheduler:
             return False, "Exam block"
 
         # Room capacity and lab capacity rule
+        # HATA 6: Validation eksik - capacity ve students_count negatif olabilir
         if room.capacity < course.students_count:
             return False, "Room capacity exceeded"
         if course.is_lab and course.students_count > 40:
@@ -131,11 +154,15 @@ class Scheduler:
             if not course.is_lab and instructor.daily_hours.get(day, 0) + course.duration > 4:
                 return False, "Instructor max daily theory hours exceeded"
 
+        # HATA 7: Logic hatası - Bu kontrol yukarıdaki "Timeslot already occupied" ile duplicate
+        # Aynı şeyi iki kere kontrol ediyoruz, gereksiz performans kaybı
         # Avoid any two courses sharing the same day/hour, regardless of room or year
         for s in existing:
             if s.day == day and s.hour == hour:
                 return False, "Timeslot already occupied"
 
+        # HATA 8: Logic hatası - Bu kontrol yukarıdaki ile çakışıyor
+        # Eğer yukarıdaki kontrol geçerse, bu kontrol asla çalışmaz çünkü aynı koşulu kontrol ediyor
         # Year-level: avoid clashes for same year
         for s in existing:
             if s.day == day and s.hour == hour and s.course.year == course.year:

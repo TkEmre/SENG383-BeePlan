@@ -7,7 +7,10 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .models import ScheduleSlot
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
@@ -25,8 +28,13 @@ from PyQt6.QtWidgets import (
     QFileDialog,
 )
 
-from .models import Course, Instructor, Room
-from .scheduler import Scheduler
+try:
+    from .models import Course, Instructor, Room
+    from .scheduler import Scheduler
+except ImportError:
+    # Direct execution fallback
+    from models import Course, Instructor, Room
+    from scheduler import Scheduler
 
 
 DATA_PATH = Path(__file__).resolve().parent / "data" / "sample_data.json"
@@ -89,8 +97,10 @@ class MainWindow(QMainWindow):
             self._load_from_json(DATA_PATH)
 
     def _load_from_json(self, path: Path) -> None:
+        # HATA 1: Exception handling eksik - dosya okuma hatası yakalanmıyor
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
+        # HATA 2: Validation eksik - data None olabilir veya key'ler eksik olabilir
         self.instructors = [Instructor(**ins) for ins in data.get("instructors", [])]
         self.rooms = [Room(**room) for room in data.get("rooms", [])]
         self.courses = [Course(**course) for course in data.get("courses", [])]
@@ -101,8 +111,10 @@ class MainWindow(QMainWindow):
         if not self.scheduler:
             QMessageBox.warning(self, "No data", "Please load data first.")
             return
+        # HATA 12: Exception handling eksik - generate() exception fırlatabilir
         result = self.scheduler.generate()
         self.last_result = result
+        # HATA 13: None check eksik - result veya result.slots None olabilir
         if result.success:
             self._render_schedule(result.slots)
             QMessageBox.information(self, "Success", "Schedule generated without conflicts.")
@@ -133,16 +145,18 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Not implemented", "CSV loading is not implemented yet.")
 
     # ---------- Rendering ----------
-    def _render_schedule(self, slots) -> None:
+    def _render_schedule(self, slots: List["ScheduleSlot"]) -> None:
         self.table.clearContents()
         for r in range(len(self.hours)):
             for c in range(len(self.days)):
                 self.table.setItem(r, c, QTableWidgetItem(""))
         color_map: Dict[int, QColor] = {}
         for slot in slots:
-            row = self.hours.index(slot.hour)
-            col = self.days.index(slot.day)
-            item = QTableWidgetItem(f"{slot.course.code}\n{slot.room.id}")
+            # HATA 3: Index out of range riski - slot.hour veya slot.day geçersiz olabilir
+            # HATA 4: None check eksik - slot, slot.course, slot.room None olabilir
+            row = self.hours.index(slot.hour)  # ValueError if slot.hour not in self.hours
+            col = self.days.index(slot.day)    # ValueError if slot.day not in self.days
+            item = QTableWidgetItem(f"{slot.course.code}\n{slot.room.id}")  # AttributeError if None
             color = color_map.get(slot.course.instructor_id)
             if not color:
                 color = QColor.fromHsv((slot.course.instructor_id * 70) % 360, 160, 240)
